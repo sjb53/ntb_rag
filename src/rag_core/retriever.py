@@ -28,10 +28,13 @@ class MultiStageRetriever:
         self.persist_directory = persist_directory
         self.embedding_model = SentenceTransformer('all-MiniLM-L6-v2')
         
-        # Initialize ChromaDB client
+        # Initialize ChromaDB client with telemetry disabled
         self.client = chromadb.PersistentClient(
             path=persist_directory,
-            settings=Settings(anonymized_telemetry=False)
+            settings=Settings(
+                anonymized_telemetry=False,
+                allow_reset=True
+            )
         )
         
         # Collection for tourism data
@@ -233,11 +236,15 @@ class MultiStageRetriever:
                     
                     # Also check document text
                     for activity in pref_values:
-                        if (activity in doc_activities or 
-                            any(keyword in document_text for keyword in 
-                                self.preference_mappings[category][activity])):
-                            match_score += 1
-                            break
+                        # Skip 'general' activity
+                        if activity == 'general':
+                            continue
+                        if activity in self.preference_mappings[category]:
+                            if (activity in doc_activities or 
+                                any(keyword in document_text for keyword in 
+                                    self.preference_mappings[category][activity])):
+                                match_score += 1
+                                break
                 
                 elif category == PreferenceCategory.REGION:
                     doc_regions = metadata.get("regions", [])

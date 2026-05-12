@@ -11,6 +11,16 @@ from urllib.parse import urljoin, urlparse
 import pandas as pd
 from datetime import datetime
 import re
+import sys
+import os
+
+# Add project root to path for imports
+current_dir = os.path.dirname(os.path.abspath(__file__))
+project_root = os.path.abspath(os.path.join(current_dir, '../..'))
+if project_root not in sys.path:
+    sys.path.append(project_root)
+
+from src.rag_core.retriever import MultiStageRetriever
 
 logger = logging.getLogger(__name__)
 
@@ -320,6 +330,94 @@ class NepalTourismScraper:
             json.dump(self.tourism_data, f, indent=2, ensure_ascii=False)
         logger.info(f"Data saved to {filename}")
 
+    def load_data_from_file(self, filename: str = "nepal_tourism_data.json"):
+        """Load data from existing JSON file"""
+        if os.path.exists(filename):
+            with open(filename, 'r', encoding='utf-8') as f:
+                self.tourism_data = json.load(f)
+            logger.info(f"Loaded {len(self.tourism_data)} records from {filename}")
+            return True
+        return False
+
+    def store_in_vector_db(self):
+        """Store collected data in vector database"""
+        if not self.tourism_data:
+            logger.warning("No data to store in vector DB")
+            return
+
+        try:
+            logger.info("Initializing vector store...")
+            retriever = MultiStageRetriever()
+            
+            documents = []
+            metadatas = []
+            ids = []
+            
+            for i, item in enumerate(self.tourism_data):
+                # Prepare document text
+                content = item.get('content', '')
+                if not content:
+                    continue
+                
+                # Create a rich text representation for embedding
+                title = item.get('title', 'Untitled')
+                url = item.get('url', '')
+                
+                # Combine title and content
+                full_text = f"{title}\n\n{content}"
+                documents.append(full_text)
+                
+                # Prepare metadata (must be flat for ChromaDB)
+                meta = {
+                    "url": url,
+                    "title": title,
+                    "scraped_at": item.get('scraped_at', ''),
+                    "type": "web_page"
+                }
+                
+                # Add extracted information to metadata as strings
+                if 'destinations' in item and item['destinations']:
+                    meta['regions'] = ", ".join(item['destinations'])
+                
+                if 'activities' in item and item['activities']:
+                    meta['activities'] = ", ".join(item['activities'])
+                
+                if 'logistics' in item:
+                    logistics = item['logistics']
+                    if 'cost_mentions' in logistics:
+                        meta['estimated_cost'] = ", ".join(logistics['cost_mentions'][:3])
+                    if 'durations' in logistics:
+                        meta['duration'] = ", ".join(logistics['durations'][:3])
+                    if 'seasons' in logistics:
+                        meta['seasons'] = ", ".join(logistics['seasons'])
+                
+                # Ensure all metadata values are strings, ints, or floats
+                for key, value in meta.items():
+                    if not isinstance(value, (str, int, float, bool)):
+                        meta[key] = str(value)
+                
+                metadatas.append(meta)
+                ids.append(f"doc_{i}_{int(datetime.now().timestamp())}")
+            
+            if documents:
+                # Add to collection in batches to avoid limits
+                batch_size = 50
+                total_docs = len(documents)
+                
+                for i in range(0, total_docs, batch_size):
+                    end_idx = min(i + batch_size, total_docs)
+                    retriever.collection.add(
+                        documents=documents[i:end_idx],
+                        metadatas=metadatas[i:end_idx],
+                        ids=ids[i:end_idx]
+                    )
+                    logger.info(f"Stored batch {i//batch_size + 1}: docs {i} to {end_idx}")
+                
+                logger.info(f"Successfully stored {total_docs} documents in vector DB")
+                
+        except Exception as e:
+            logger.error(f"Error storing in vector DB: {str(e)}")
+
 # Example usage
 if __name__ == "__main__":
     import asyncio
@@ -333,12 +431,33 @@ if __name__ == "__main__":
     
     scraper = NepalTourismScraper(nepal_tourism_sites)
     
-    # Run scraper
-    asyncio.run(scraper.run())
+    # Define data paths
+    data_dir = "data"
+    os.makedirs(data_dir, exist_ok=True)
+    json_path = os.path.join(data_dir, "nepal_tourism_scraped.json")
+    chroma_path = os.path.join(data_dir, "chroma_db")
     
-    # Save data
-    scraper.save_data("data/nepal_tourism_scraped.json")
+    # Check if data already exists
+    if os.path.exists(json_path):
+        print(f"Data file found at {json_path}. Loading data...")
+        scraper.load_data_from_file(json_path)
+    else:
+        print("No existing data found. Starting scrape...")
+        # Run scraper
+        asyncio.run(scraper.run())
+        # Save data to JSON
+        scraper.save_data(json_path)
+    
+    # Store in vector DB if not already stored
+    # Check if chroma_db exists and has content (simple check)
+    if os.path.exists(chroma_path) and os.listdir(chroma_path):
+        print("Vector database already exists. Skipping ingestion.")
+    else:
+        # Store in vector DB
+        print("Storing data in vector database...")
+        scraper.store_in_vector_db()
     
     # Print summary
-    print(f"Scraped {len(scraper.tourism_data)} pages")
-    print(f"Visited {len(scraper.visited_urls)} URLs")
+    print(f"Total pages processed: {len(scraper.tourism_data)}")
+    if scraper.visited_urls:
+        print(f"Visited {len(scraper.visited_urls)} URLs")

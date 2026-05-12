@@ -42,14 +42,21 @@ async def health_check():
 async def chat_endpoint(request: ChatRequest):
     """Chat with the travel guide"""
     try:
-        # Extract preferences from message and existing preferences
-        extracted_prefs = query_analyzer.extract_preferences(request.message)
+        # Use retriever's extract_preferences instead of query_analyzer
+        # This ensures compatibility with the retriever's preference format
+        extracted_prefs = retriever.extract_preferences(request.message)
         
-        # Merge with existing preferences
-        all_preferences = {**extracted_prefs, **request.preferences}
+        # Merge with existing preferences (convert to dict format)
+        all_preferences = {}
+        for category, values in extracted_prefs.items():
+            if values:
+                all_preferences[category.value] = values
+        
+        # Add user-provided preferences
+        all_preferences.update(request.preferences)
         
         # Get clarifying questions if needed
-        clarifying_questions = retriever.get_clarifying_questions(all_preferences)
+        clarifying_questions = retriever.get_clarifying_questions(extracted_prefs)
         
         if clarifying_questions and not request.conversation_id:
             # First interaction, ask clarifying questions
@@ -65,9 +72,11 @@ async def chat_endpoint(request: ChatRequest):
         # Perform multi-stage retrieval
         results = retriever.multi_stage_retrieval(
             query=request.message,
-            preferences=all_preferences,
+            preferences=extracted_prefs,
             n_results=5
         )
+        
+        logger.info(f"Retrieved {len(results)} results for query: {request.message}")
         
         # Generate response
         response = generator.generate_response(
@@ -82,7 +91,6 @@ async def chat_endpoint(request: ChatRequest):
         for result in results[:3]:  # Top 3 sources
             if "metadata" in result and "url" in result["metadata"]:
                 sources.append(result["metadata"]["url"])
-        
         return ChatResponse(
             response=response["content"],
             conversation_id=response.get("conversation_id", request.conversation_id or "new"),
@@ -92,7 +100,7 @@ async def chat_endpoint(request: ChatRequest):
         )
         
     except Exception as e:
-        logger.error(f"Error in chat endpoint: {str(e)}")
+        logger.error(f"Error in chat endpoint: {str(e)}", exc_info=True)
         raise HTTPException(status_code=500, detail=str(e))
 
 @router.post("/generate-itinerary", response_model=ItineraryResponse)

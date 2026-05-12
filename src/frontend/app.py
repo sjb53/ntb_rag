@@ -61,6 +61,83 @@ st.markdown("""
         border-radius: 0.5rem;
         margin: 1rem 0;
     }
+    .example-prompt {
+        background-color: #f9fafb;
+        border: 1px solid #e5e7eb;
+        border-radius: 0.5rem;
+        padding: 0.75rem 1rem;
+        margin: 0.5rem 0;
+        cursor: pointer;
+        transition: all 0.2s;
+    }
+    .example-prompt:hover {
+        background-color: #f3f4f6;
+        border-color: #2563eb;
+        transform: translateX(5px);
+    }
+    .faq-item {
+        background-color: #ffffff;
+        border: 1px solid #e5e7eb;
+        border-radius: 0.5rem;
+        padding: 1rem;
+        margin: 0.5rem 0;
+    }
+    .faq-question {
+        font-weight: 600;
+        color: #1f2937;
+        margin-bottom: 0.5rem;
+    }
+    .faq-answer {
+        color: #6b7280;
+        line-height: 1.6;
+    }
+    .destination-card {
+        background: white;
+        border-radius: 0.75rem;
+        overflow: hidden;
+        box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        transition: transform 0.2s;
+        margin-bottom: 1rem;
+    }
+    .destination-card:hover {
+        transform: translateY(-5px);
+        box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+    }
+    .destination-image {
+        width: 100%;
+        height: 200px;
+        object-fit: cover;
+    }
+    .destination-content {
+        padding: 1rem;
+    }
+    .badge {
+        display: inline-block;
+        padding: 0.25rem 0.75rem;
+        border-radius: 1rem;
+        font-size: 0.875rem;
+        font-weight: 500;
+        margin-right: 0.5rem;
+    }
+    .badge-trekking {
+        background-color: #dbeafe;
+        color: #1e40af;
+    }
+    .badge-cultural {
+        background-color: #fef3c7;
+        color: #92400e;
+    }
+    .badge-adventure {
+        background-color: #dcfce7;
+        color: #166534;
+    }
+    @keyframes pulse {
+        0%, 100% { opacity: 1; }
+        50% { opacity: 0.5; }
+    }
+    .loading-dots {
+        animation: pulse 1.5s ease-in-out infinite;
+    }
 </style>
 """, unsafe_allow_html=True)
 
@@ -80,6 +157,60 @@ class NepalTourismGuide:
             self.session_state.conversation_id = None
         if "itinerary" not in self.session_state:
             self.session_state.itinerary = None
+        if "chat_history" not in self.session_state:
+            self.session_state.chat_history = []
+        if "show_welcome" not in self.session_state:
+            self.session_state.show_welcome = True
+        
+        # Example prompts for quick start
+        self.example_prompts = [
+            "🏔️ Plan a 10-day trek to Everest Base Camp",
+            "🏛️ Show me cultural sites in Kathmandu Valley",
+            "🎒 Budget-friendly 7-day Nepal itinerary",
+            "🌄 Best time to visit Annapurna Circuit",
+            "🐘 Wildlife safari in Chitwan National Park",
+            "🧘 Spiritual retreats and meditation centers"
+        ]
+        
+        # Popular destinations with images
+        self.destinations = {
+            "Everest Base Camp": {
+                "image": "https://images.unsplash.com/photo-1544735716-392fe2489ffa?w=800",
+                "type": "Trekking",
+                "duration": "12-14 days",
+                "difficulty": "Challenging"
+            },
+            "Annapurna Circuit": {
+                "image": "https://images.unsplash.com/photo-1605540436563-5bca919ae766?w=800",
+                "type": "Trekking",
+                "duration": "15-20 days",
+                "difficulty": "Moderate to Challenging"
+            },
+            "Kathmandu Valley": {
+                "image": "https://images.unsplash.com/photo-1626621341517-bbf3d9990a23?w=800",
+                "type": "Cultural",
+                "duration": "3-5 days",
+                "difficulty": "Easy"
+            },
+            "Pokhara": {
+                "image": "https://images.unsplash.com/photo-1605640840605-14ac1855827b?w=800",
+                "type": "Adventure",
+                "duration": "3-4 days",
+                "difficulty": "Easy to Moderate"
+            },
+            "Chitwan National Park": {
+                "image": "https://images.unsplash.com/photo-1564760055775-d63b17a55c44?w=800",
+                "type": "Wildlife",
+                "duration": "2-3 days",
+                "difficulty": "Easy"
+            },
+            "Lumbini": {
+                "image": "https://images.unsplash.com/photo-1548013146-72479768bada?w=800",
+                "type": "Spiritual",
+                "duration": "1-2 days",
+                "difficulty": "Easy"
+            }
+        }
     
     def render_sidebar(self):
         """Render the sidebar with preferences and tools"""
@@ -141,6 +272,21 @@ class NepalTourismGuide:
             
             st.markdown("---")
             
+            # Chat History Section
+            if len(self.session_state.chat_history) > 0:
+                with st.expander("💬 Chat History", expanded=False):
+                    st.markdown(f"**{len(self.session_state.chat_history)} conversations**")
+                    
+                    for idx, chat in enumerate(reversed(self.session_state.chat_history[-5:])):
+                        timestamp = datetime.fromisoformat(chat["timestamp"]).strftime("%H:%M")
+                        user_preview = chat["user"][:40] + "..." if len(chat["user"]) > 40 else chat["user"]
+                        st.markdown(f"**{timestamp}** - {user_preview}")
+                    
+                    if st.button("📥 Export History"):
+                        self.export_chat_history()
+            
+            st.markdown("---")
+            
             # Quick tools
             st.markdown("## 🛠️ Quick Tools")
             
@@ -148,6 +294,7 @@ class NepalTourismGuide:
             with col1:
                 if st.button("📋 New Chat"):
                     self.session_state.messages = []
+                    self.session_state.show_welcome = True
                     st.rerun()
             
             with col2:
@@ -176,74 +323,118 @@ class NepalTourismGuide:
                 - **Check seasons**: Consider weather when planning
                 """)
     
-    def render_main_chat(self):
-        """Render the main chat interface"""
+    def render_chat_history(self):
+        """Render the chat history interface"""
         st.markdown('<h1 class="main-header">🏔️ Nepal Tourism RAG Guide</h1>', unsafe_allow_html=True)
         st.markdown('<p class="sub-header">Your intelligent virtual travel companion for exploring Nepal</p>', unsafe_allow_html=True)
         
+        # Show welcome message and example prompts if no messages
+        if len(self.session_state.messages) == 0 and self.session_state.show_welcome:
+            self.render_welcome_section()
+        
         # Display conversation
-        chat_container = st.container()
+        for message in self.session_state.messages:
+            with st.chat_message(message["role"]):
+                st.markdown(message["content"])
+                
+                # Display additional info if available
+                if message.get("metadata"):
+                    with st.expander("📊 Details"):
+                        metadata = message["metadata"]
+                        if "sources" in metadata:
+                            st.markdown("**Sources:**")
+                            for source in metadata["sources"][:3]:
+                                st.markdown(f"- {source}")
+                        if "itinerary" in metadata:
+                            st.markdown("**Suggested Itinerary:**")
+                            st.json(metadata["itinerary"])
+    
+    def render_welcome_section(self):
+        """Render welcome section with example prompts"""
+        st.markdown("### 👋 Welcome! How can I help you explore Nepal?")
         
-        with chat_container:
-            for message in self.session_state.messages:
-                with st.chat_message(message["role"]):
-                    st.markdown(message["content"])
-                    
-                    # Display additional info if available
-                    if message.get("metadata"):
-                        with st.expander("📊 Details"):
-                            metadata = message["metadata"]
-                            if "sources" in metadata:
-                                st.markdown("**Sources:**")
-                                for source in metadata["sources"][:3]:
-                                    st.markdown(f"- {source}")
-                            if "itinerary" in metadata:
-                                st.markdown("**Suggested Itinerary:**")
-                                st.json(metadata["itinerary"])
+        st.markdown("#### 💡 Try these example questions:")
         
-        # Chat input
+        # Create columns for example prompts
+        col1, col2 = st.columns(2)
+        
+        for idx, prompt in enumerate(self.example_prompts):
+            col = col1 if idx % 2 == 0 else col2
+            with col:
+                if st.button(prompt, key=f"example_{idx}", use_container_width=True):
+                    # Remove emoji and use as prompt
+                    clean_prompt = prompt.split(" ", 1)[1]
+                    self.handle_example_prompt(clean_prompt)
+        
+        st.markdown("---")
+        
+        # Popular destinations preview
+        st.markdown("### 🌟 Popular Destinations")
+        self.render_destination_cards()
+
+    def handle_chat_input(self):
+        """Handle chat input and interactions"""
         if prompt := st.chat_input("Ask about Nepal travel, itineraries, or recommendations..."):
+            # Hide welcome section after first message
+            self.session_state.show_welcome = False
+            
             # Add user message
             self.session_state.messages.append({"role": "user", "content": prompt})
             
-            # Display user message
-            with st.chat_message("user"):
-                st.markdown(prompt)
-            
-            # Get assistant response
+            # Show loading animation
             with st.chat_message("assistant"):
-                with st.spinner("Planning your perfect Nepal adventure..."):
+                with st.spinner("🔍 Searching knowledge base..."):
                     response = self.get_chat_response(prompt)
-                    
-                    # Display response
-                    st.markdown(response["content"])
-                    
-                    # Display additional info in expander
-                    if response.get("metadata"):
-                        with st.expander("🔍 More Details"):
-                            metadata = response["metadata"]
-                            
-                            if "sources" in metadata:
-                                st.markdown("**Information Sources:**")
-                                for source in metadata["sources"]:
-                                    st.markdown(f"- {source}")
-                            
-                            if "recommendations" in metadata:
-                                st.markdown("**Recommendations:**")
-                                for rec in metadata["recommendations"]:
-                                    st.markdown(f"- {rec}")
-                            
-                            if "estimated_budget" in metadata:
-                                st.markdown(f"**Estimated Budget:** {metadata['estimated_budget']}")
-                            
-                            if "best_season" in metadata:
-                                st.markdown(f"**Best Season:** {metadata['best_season']}")
-                            
-                            if "difficulty" in metadata:
-                                st.markdown(f"**Difficulty:** {metadata['difficulty']}")
+                
+                # Add assistant message to history
+                self.session_state.messages.append(response)
+                
+                # Store in chat history for persistence
+                self.session_state.chat_history.append({
+                    "timestamp": datetime.now().isoformat(),
+                    "user": prompt,
+                    "assistant": response["content"]
+                })
             
-            # Add assistant message to history
-            self.session_state.messages.append(response)
+            # Rerun to update the display
+            st.rerun()
+    
+    def handle_example_prompt(self, prompt: str):
+        """Handle example prompt click"""
+        self.session_state.show_welcome = False
+        self.session_state.messages.append({"role": "user", "content": prompt})
+        
+        # Get response
+        response = self.get_chat_response(prompt)
+        self.session_state.messages.append(response)
+        
+        # Store in history
+        self.session_state.chat_history.append({
+            "timestamp": datetime.now().isoformat(),
+            "user": prompt,
+            "assistant": response["content"]
+        })
+        
+        st.rerun()
+    
+    def render_destination_cards(self):
+        """Render destination cards with images"""
+        cols = st.columns(3)
+        
+        for idx, (name, info) in enumerate(list(self.destinations.items())[:6]):
+            with cols[idx % 3]:
+                try:
+                    st.image(info["image"], use_container_width=True)
+                except:
+                    # Fallback if image fails to load
+                    st.markdown(f"### {name}")
+                
+                st.markdown(f"**{name}**")
+                st.markdown(f"🎯 {info['type']} • ⏱️ {info['duration']}")
+                st.markdown(f"💪 {info['difficulty']}")
+                
+                if st.button(f"Learn More", key=f"dest_{idx}", use_container_width=True):
+                    self.handle_example_prompt(f"Tell me about {name}")
     
     def get_chat_response(self, prompt: str) -> Dict[str, Any]:
         """Get response from API"""
@@ -261,7 +452,17 @@ class NepalTourismGuide:
             if response.status_code == 200:
                 data = response.json()
                 self.session_state.conversation_id = data.get("conversation_id")
-                return data
+                
+                # Transform API response to frontend message format
+                return {
+                    "role": "assistant",
+                    "content": data.get("response", ""),
+                    "metadata": {
+                        "sources": data.get("sources", []),
+                        "suggestions": data.get("suggestions", []),
+                        **data.get("metadata", {})
+                    }
+                }
             else:
                 return {
                     "role": "assistant",
@@ -476,10 +677,16 @@ class NepalTourismGuide:
     
     def display_packing_list(self, packing_list: Dict[str, List[str]]):
         """Display packing list by category"""
-        cols = st.columns(len(packing_list))
+        if not packing_list or len(packing_list) == 0:
+            st.info("No packing list available for this itinerary.")
+            return
+        
+        # Ensure we have a valid number of columns (between 1 and 4)
+        num_cols = min(max(len(packing_list), 1), 4)
+        cols = st.columns(num_cols)
         
         for idx, (category, items) in enumerate(packing_list.items()):
-            with cols[idx % len(cols)]:
+            with cols[idx % num_cols]:
                 st.markdown(f"**{category}**")
                 for item in items:
                     st.markdown(f"- {item}")
@@ -516,12 +723,40 @@ class NepalTourismGuide:
     
     def export_itinerary_pdf(self):
         """Export itinerary as PDF"""
-        st.success("PDF export feature will be implemented in production version!")
+        st.success("PDF export feature coming soon! For now, you can copy the itinerary text.")
         # Implementation would use ReportLab or similar library
     
     def share_itinerary(self):
         """Share itinerary functionality"""
-        st.info("Share feature will be implemented in production version!")
+        if self.session_state.itinerary:
+            itinerary_text = f"Check out my Nepal itinerary: {self.session_state.itinerary.get('title', 'Nepal Trip')}"
+            st.info(f"Share this: {itinerary_text}")
+            st.code(itinerary_text, language=None)
+    
+    def export_chat_history(self):
+        """Export chat history as text file"""
+        if not self.session_state.chat_history:
+            st.warning("No chat history to export")
+            return
+        
+        # Create text content
+        content = "Nepal Tourism RAG Guide - Chat History\n"
+        content += "=" * 50 + "\n\n"
+        
+        for chat in self.session_state.chat_history:
+            timestamp = datetime.fromisoformat(chat["timestamp"]).strftime("%Y-%m-%d %H:%M:%S")
+            content += f"[{timestamp}]\n"
+            content += f"You: {chat['user']}\n"
+            content += f"Assistant: {chat['assistant']}\n"
+            content += "-" * 50 + "\n\n"
+        
+        # Provide download
+        st.download_button(
+            label="📥 Download Chat History",
+            data=content,
+            file_name=f"nepal_chat_history_{datetime.now().strftime('%Y%m%d_%H%M%S')}.txt",
+            mime="text/plain"
+        )
     
     def run(self):
         """Run the application"""
@@ -537,7 +772,7 @@ class NepalTourismGuide:
         ])
         
         with tab1:
-            self.render_main_chat()
+            self.render_chat_history()
         
         with tab2:
             self.render_itinerary_builder()
@@ -547,10 +782,19 @@ class NepalTourismGuide:
         
         with tab4:
             self.render_about_tab()
+            
+        # Handle chat input (globally available at bottom)
+        self.handle_chat_input()
     
     def render_resources_tab(self):
         """Render resources tab"""
         st.markdown("## 📚 Nepal Travel Resources")
+        
+        # FAQ Section
+        st.markdown("### ❓ Frequently Asked Questions")
+        self.render_faq_section()
+        
+        st.markdown("---")
         
         col1, col2 = st.columns(2)
         
@@ -605,6 +849,59 @@ class NepalTourismGuide:
         
         for season, advice in seasons.items():
             st.markdown(f"**{season}:** {advice}")
+    
+    def render_faq_section(self):
+        """Render FAQ section with common questions"""
+        faqs = [
+            {
+                "question": "Do I need a visa to visit Nepal?",
+                "answer": "Most nationalities can obtain a visa on arrival at Tribhuvan International Airport or at land border crossings. You can also apply online through the Nepal Immigration website. Tourist visas are available for 15, 30, or 90 days."
+            },
+            {
+                "question": "What's the best time to visit Nepal?",
+                "answer": "The best times are Spring (March-May) and Autumn (September-November) for trekking and clear mountain views. Winter (December-February) is good for lower altitude areas and wildlife safaris. Monsoon season (June-August) brings rain but lush landscapes."
+            },
+            {
+                "question": "How much does a trip to Nepal cost?",
+                "answer": "Budget travelers can manage on $25-40/day, mid-range travelers $50-100/day, and luxury travelers $150+/day. Trekking costs vary: teahouse treks $25-40/day, organized treks $50-100/day. Everest Base Camp trek typically costs $1,200-2,500 total."
+            },
+            {
+                "question": "Do I need travel insurance?",
+                "answer": "Yes, highly recommended! Ensure your policy covers trekking up to the altitude you plan to reach (5,500m+ for EBC), helicopter evacuation, and medical expenses. Many policies exclude trekking above certain altitudes."
+            },
+            {
+                "question": "Is Nepal safe for solo travelers?",
+                "answer": "Yes, Nepal is generally safe for solo travelers, including women. The Nepali people are known for their hospitality. However, take normal precautions: avoid walking alone at night, keep valuables secure, and stay on established trekking routes."
+            },
+            {
+                "question": "What permits do I need for trekking?",
+                "answer": "Most treks require TIMS (Trekkers' Information Management System) card and National Park/Conservation Area permits. Popular areas like Annapurna and Everest require specific permits. Your trekking agency can arrange these, or get them in Kathmandu/Pokhara."
+            },
+            {
+                "question": "Can I trek independently or do I need a guide?",
+                "answer": "As of 2023, solo trekking is restricted in many areas. You need either a licensed guide or trek with at least one other person. Popular routes like Annapurna Circuit and Everest Base Camp require guides. Hiring a guide enhances safety and supports local communities."
+            },
+            {
+                "question": "What's the altitude sickness risk?",
+                "answer": "Altitude sickness (AMS) is a real concern above 2,500m. Symptoms include headache, nausea, and fatigue. Prevention: ascend slowly, stay hydrated, avoid alcohol, and acclimatize properly. Descend immediately if symptoms worsen. Consider Diamox after consulting a doctor."
+            },
+            {
+                "question": "What currency is used and can I use cards?",
+                "answer": "Nepali Rupee (NPR) is the currency. ATMs are available in major cities but rare in trekking areas. Carry enough cash for treks. Credit cards accepted in upscale hotels/restaurants in cities, but cash is king elsewhere. USD and EUR can be exchanged easily."
+            },
+            {
+                "question": "What vaccinations do I need?",
+                "answer": "Recommended: Hepatitis A & B, Typhoid, Tetanus, and Rabies (if trekking). Japanese Encephalitis for Terai region visits. Consult a travel clinic 6-8 weeks before departure. Malaria prophylaxis may be needed for lowland areas."
+            }
+        ]
+        
+        for idx, faq in enumerate(faqs):
+            with st.expander(f"❓ {faq['question']}", expanded=False):
+                st.markdown(faq['answer'])
+                
+                # Add "Ask more" button
+                if st.button(f"💬 Ask more about this", key=f"faq_{idx}"):
+                    self.handle_example_prompt(faq['question'])
     
     def render_about_tab(self):
         """Render about tab"""

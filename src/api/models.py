@@ -21,17 +21,18 @@ class ChatRequest(BaseModel):
     conversation_id: Optional[str] = Field(None, description="Conversation ID for context")
     preferences: Optional[Dict[str, Any]] = Field(default_factory=dict, description="User preferences")
     
-    class Config:
-        schema_extra = {
-            "example": {
+    model_config = {
+        "json_schema_extra": {
+            "examples": [{
                 "message": "Plan a 10-day trek in Annapurna region",
                 "preferences": {
                     "duration": "10 days",
                     "budget": "mid-range",
                     "fitness": "moderate"
                 }
-            }
+            }]
         }
+    }
 
 class ChatResponse(BaseModel):
     """Response model for chat endpoint"""
@@ -41,9 +42,9 @@ class ChatResponse(BaseModel):
     suggestions: List[str] = Field(default_factory=list, description="Follow-up suggestions")
     metadata: Dict[str, Any] = Field(default_factory=dict, description="Additional metadata")
     
-    class Config:
-        schema_extra = {
-            "example": {
+    model_config = {
+        "json_schema_extra": {
+            "examples": [{
                 "response": "For a 10-day Annapurna trek, I recommend the Ghorepani Poon Hill circuit...",
                 "conversation_id": "conv_123",
                 "sources": ["Nepal Tourism Board", "Annapurna Conservation Area"],
@@ -53,8 +54,9 @@ class ChatResponse(BaseModel):
                     "best_season": "Spring and Autumn",
                     "difficulty": "Moderate"
                 }
-            }
+            }]
         }
+    }
 
 class ItineraryRequest(BaseModel):
     """Request model for itinerary generation"""
@@ -86,9 +88,9 @@ class ItineraryResponse(BaseModel):
     packing_list: Dict[str, List[str]] = Field(default_factory=dict, description="Packing list by category")
     important_notes: List[str] = Field(default_factory=list, description="Important notes")
     
-    class Config:
-        schema_extra = {
-            "example": {
+    model_config = {
+        "json_schema_extra": {
+            "examples": [{
                 "title": "Annapurna Circuit - 10 Day Trek",
                 "duration": "10 days",
                 "focus": "Trekking",
@@ -119,8 +121,9 @@ class ItineraryResponse(BaseModel):
                     "Acclimatize properly to avoid altitude sickness",
                     "Carry enough cash as ATMs are limited on the trail"
                 ]
-            }
+            }]
         }
+    }
 
 class DestinationInfo(BaseModel):
     """Model for destination information"""
